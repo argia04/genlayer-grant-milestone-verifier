@@ -6,7 +6,8 @@
 <h1>GrantMilestoneVerifier</h1>
 <p>Adjudicate grant milestones against stated acceptance criteria with live web evidence, LLM judging and GenLayer validator consensus. One appeal with fresh evidence; the re-evaluation is final. Source: <a href="https://github.com/argia04/genlayer-grant-milestone-verifier">github.com/argia04/genlayer-grant-milestone-verifier</a></p>
 <p>Session account: <code id="acct">loading SDK…</code></p>
-<label>Network<select id="chain"><option value="studionet">studionet</option><option value="testnetAsimov">testnetAsimov</option><option value="testnetBradbury">testnetBradbury</option><option value="localnet">localnet</option></select></label>
+<button id="wallet">Connect browser wallet</button>
+<label>Network<select id="chain"><option value="testnetClarke">testnetClarke</option><option value="studionet">studionet</option><option value="testnetAsimov">testnetAsimov</option><option value="testnetBradbury">testnetBradbury</option><option value="localnet">localnet</option></select></label>
 <div class="card"><h2>1. Deploy / connect contract</h2>
 <button id="deploy">Deploy new contract</button>
 <label>Contract address<input id="addr" placeholder="0x…"></label></div>
@@ -31,18 +32,18 @@ const account=createAccount();
 document.getElementById('acct').textContent=account.address;
 const q=new URLSearchParams(location.search);
 const chainSel=document.getElementById('chain');
-chainSel.value=q.get('chain')||'studionet';
-let client;
-function connect(){const chain=chains[chainSel.value];if(!chain)throw new Error('chain not in SDK: '+chainSel.value);client=createClient({chain,account});log('connected '+chainSel.value);}
+chainSel.value=q.get('chain')||'testnetClarke';
+let client;let walletAddr=null;
+function connect(){const chain=chains[chainSel.value];if(!chain)throw new Error('chain not in SDK: '+chainSel.value+' available '+Object.keys(chains).join(','));client=walletAddr&&window.ethereum?createClient({chain,account:walletAddr,provider:window.ethereum}):createClient({chain,account});log('connected '+chainSel.value+(walletAddr?' with wallet '+walletAddr:''));}
 chainSel.onchange=()=>{try{connect();}catch(e){log('ERROR '+e.message);}};
+document.getElementById('wallet').onclick=async()=>{try{if(!window.ethereum)throw new Error('no injected wallet');const accts=await window.ethereum.request({method:'eth_requestAccounts'});walletAddr=accts[0];document.getElementById('acct').textContent=walletAddr;connect();if(client.connect)await client.connect();try{log('balance '+await client.getBalance({address:walletAddr}));}catch(e){log('balance check: '+e.message);}}catch(e){log('wallet ERROR '+e.message);}};
 const addrEl=document.getElementById('addr');
 addrEl.value=localStorage.getItem('gmv_addr')||'';
 const addr=()=>{const a=addrEl.value.trim();if(!a)throw new Error('Deploy or paste a contract address first');localStorage.setItem('gmv_addr',a);return a;};
-async function fund(){try{if(client.fundAccount){const r=await client.fundAccount({address:account.address,amount:10000000000000000000n});log('funded: '+JSON.stringify(r,(k,v)=>typeof v==='bigint'?v.toString():v));}else log('no fundAccount method; methods: '+Object.keys(client).join(','));}catch(e){log('fund failed: '+e.message);}}
 async function fees(){try{const e=await client.estimateTransactionFees({leaderTimeunitsAllocation:300n,validatorTimeunitsAllocation:600n,executionBudgetPerRound:20000000n,totalMessageFees:0n,appealRounds:0n,rotations:[1n]});log('feeValue '+e.feeValue);return {distribution:e.distribution,feeValue:e.feeValue};}catch(e){log('fee estimate failed: '+e.message);return undefined;}}
 async function run(label,fn){logEl.textContent=label+'… (validators may take a minute)';try{const r=await fn();log('OK:');log(r);}catch(e){log('ERROR: '+(e.message||e));}}
-async function write(functionName,args){await fund();const f=await fees();const hash=await client.writeContract({address:addr(),functionName,args,value:0n,...(f?{fees:f}:{})});log('tx '+hash);return await client.waitForTransactionReceipt({hash});}
-document.getElementById('deploy').onclick=()=>run('Deploying',async()=>{await fund();const code=new Uint8Array(await (await fetch('grant_milestone_verifier.py')).arrayBuffer());const f=await fees();const hash=await client.deployContract({code,args:[],...(f?{fees:f}:{})});log('deploy tx '+hash);const tx=await client.waitForTransactionReceipt({hash});const a=(tx.txDataDecoded&&tx.txDataDecoded.contractAddress)||tx.recipient;if(a){addrEl.value=a;localStorage.setItem('gmv_addr',a);}return {contractAddress:a,tx};});
+async function write(functionName,args){const f=await fees();const hash=await client.writeContract({address:addr(),functionName,args,value:0n,...(f?{fees:f}:{})});log('tx '+hash);return await client.waitForTransactionReceipt({hash});}
+document.getElementById('deploy').onclick=()=>run('Deploying',async()=>{const code=new Uint8Array(await (await fetch('grant_milestone_verifier.py')).arrayBuffer());const f=await fees();const hash=await client.deployContract({code,args:[],...(f?{fees:f}:{})});log('deploy tx '+hash);const tx=await client.waitForTransactionReceipt({hash});const a=(tx.txDataDecoded&&tx.txDataDecoded.contractAddress)||tx.recipient;if(a){addrEl.value=a;localStorage.setItem('gmv_addr',a);}return {contractAddress:a,tx};});
 document.getElementById('create').onclick=()=>run('Creating milestone',()=>write('create_milestone',[document.getElementById('title').value,document.getElementById('criteria').value,document.getElementById('evidence').value]));
 document.getElementById('evaluate').onclick=()=>run('Evaluating milestone',()=>write('evaluate_milestone',[document.getElementById('mid').value]));
 document.getElementById('appeal').onclick=()=>run('Appealing',()=>write('appeal_milestone',[document.getElementById('mid').value,document.getElementById('appealUrl').value]));
