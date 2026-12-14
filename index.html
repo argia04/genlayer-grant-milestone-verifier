@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GrantMilestoneVerifier — GenLayer</title>
-<style>body{font-family:system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;background:#0b0b10;color:#eee}input,textarea{width:100%;padding:.6rem;margin:.3rem 0 1rem;border-radius:8px;border:1px solid #444;background:#16161f;color:#eee}button{background:#7c5cff;color:#fff;border:0;padding:.7rem 1.2rem;border-radius:8px;cursor:pointer;margin:.2rem .4rem .2rem 0}button:disabled{opacity:.5}pre{background:#16161f;padding:1rem;border-radius:8px;white-space:pre-wrap;word-break:break-word}.card{border:1px solid #333;border-radius:12px;padding:1.2rem;margin:1rem 0}a{color:#b7a6ff}</style></head>
+<style>body{font-family:system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;background:#0b0b10;color:#eee}input,textarea{width:100%;padding:.6rem;margin:.3rem 0 1rem;border-radius:8px;border:1px solid #444;background:#16161f;color:#eee}button{background:#7c5cff;color:#fff;border:0;padding:.7rem 1.2rem;border-radius:8px;cursor:pointer;margin:.2rem .4rem .2rem 0}pre{background:#16161f;padding:1rem;border-radius:8px;white-space:pre-wrap;word-break:break-word}.card{border:1px solid #333;border-radius:12px;padding:1.2rem;margin:1rem 0}a{color:#b7a6ff}</style></head>
 <body>
 <h1>GrantMilestoneVerifier</h1>
 <p>Adjudicate grant milestones against stated acceptance criteria with live web evidence, LLM judging and GenLayer validator consensus. One appeal with fresh evidence; the re-evaluation is final. Source: <a href="https://github.com/argia04/genlayer-grant-milestone-verifier">github.com/argia04/genlayer-grant-milestone-verifier</a> · Network: GenLayer studionet</p>
@@ -25,16 +25,17 @@
 import { createClient, createAccount } from 'genlayer-js';
 import { studionet } from 'genlayer-js/chains';
 const logEl=document.getElementById('log');
-const log=(m)=>{logEl.textContent+= '\n'+ (typeof m==='string'?m:JSON.stringify(m,null,2));};
+const log=(m)=>{logEl.textContent+='\n'+(typeof m==='string'?m:JSON.stringify(m,(k,v)=>typeof v==='bigint'?v.toString():v,2));};
 const account=createAccount();
 const client=createClient({chain:studionet,account});
 document.getElementById('acct').textContent=account.address;
 const addrEl=document.getElementById('addr');
 addrEl.value=localStorage.getItem('gmv_addr')||'';
-const addr=()=>{const a=addrEl.value.trim(); if(!a) throw new Error('Deploy or paste a contract address first'); localStorage.setItem('gmv_addr',a); return a;};
+const addr=()=>{const a=addrEl.value.trim();if(!a)throw new Error('Deploy or paste a contract address first');localStorage.setItem('gmv_addr',a);return a;};
+async function fees(){const e=await client.estimateTransactionFees({leaderTimeunitsAllocation:200n,validatorTimeunitsAllocation:400n,executionBudgetPerRound:1000000n,totalMessageFees:0n,appealRounds:0n,rotations:[1n]});return {distribution:e.distribution,feeValue:e.feeValue};}
 async function run(label,fn){logEl.textContent=label+'… (validators may take a minute)';try{const r=await fn();log('OK:');log(r);}catch(e){log('ERROR: '+(e.message||e));}}
-async function write(functionName,args){const hash=await client.writeContract({address:addr(),functionName,args,value:0n});log('tx '+hash);const tx=await client.waitForTransactionReceipt({hash});return tx;}
-document.getElementById('deploy').onclick=()=>run('Deploying',async()=>{const code=new Uint8Array(await (await fetch('grant_milestone_verifier.py')).arrayBuffer());const hash=await client.deployContract({code,args:[]});log('deploy tx '+hash);const tx=await client.waitForTransactionReceipt({hash});const a=(tx.txDataDecoded&&tx.txDataDecoded.contractAddress)||tx.recipient;if(a){addrEl.value=a;localStorage.setItem('gmv_addr',a);}return {contractAddress:a,tx};});
+async function write(functionName,args){const hash=await client.writeContract({address:addr(),functionName,args,value:0n,fees:await fees()});log('tx '+hash);return await client.waitForTransactionReceipt({hash});}
+document.getElementById('deploy').onclick=()=>run('Deploying',async()=>{const code=new Uint8Array(await (await fetch('grant_milestone_verifier.py')).arrayBuffer());const hash=await client.deployContract({code,args:[],fees:await fees()});log('deploy tx '+hash);const tx=await client.waitForTransactionReceipt({hash});const a=(tx.txDataDecoded&&tx.txDataDecoded.contractAddress)||tx.recipient;if(a){addrEl.value=a;localStorage.setItem('gmv_addr',a);}return {contractAddress:a,tx};});
 document.getElementById('create').onclick=()=>run('Creating milestone',()=>write('create_milestone',[document.getElementById('title').value,document.getElementById('criteria').value,document.getElementById('evidence').value]));
 document.getElementById('evaluate').onclick=()=>run('Evaluating milestone',()=>write('evaluate_milestone',[document.getElementById('mid').value]));
 document.getElementById('appeal').onclick=()=>run('Appealing',()=>write('appeal_milestone',[document.getElementById('mid').value,document.getElementById('appealUrl').value]));
