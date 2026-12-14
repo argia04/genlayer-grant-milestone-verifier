@@ -33,20 +33,21 @@ const q=new URLSearchParams(location.search);
 const chainSel=document.getElementById('chain');
 chainSel.value=q.get('chain')||'studionet';
 let client;
-function connect(){const chain=chains[chainSel.value];if(!chain)throw new Error('chain not in SDK: '+chainSel.value+' available: '+Object.keys(chains).join(','));client=createClient({chain,account});log('connected '+chainSel.value);}
+function connect(){const chain=chains[chainSel.value];if(!chain)throw new Error('chain not in SDK: '+chainSel.value);client=createClient({chain,account});log('connected '+chainSel.value);}
 chainSel.onchange=()=>{try{connect();}catch(e){log('ERROR '+e.message);}};
 const addrEl=document.getElementById('addr');
 addrEl.value=localStorage.getItem('gmv_addr')||'';
 const addr=()=>{const a=addrEl.value.trim();if(!a)throw new Error('Deploy or paste a contract address first');localStorage.setItem('gmv_addr',a);return a;};
-async function fees(){try{const e=await client.estimateTransactionFees({leaderTimeunitsAllocation:BigInt(q.get('leader')||300),validatorTimeunitsAllocation:BigInt(q.get('validator')||600),executionBudgetPerRound:BigInt(q.get('exec')||20000000),totalMessageFees:0n,appealRounds:0n,rotations:[1n]});log('feeValue '+e.feeValue);return {distribution:e.distribution,feeValue:e.feeValue};}catch(e){log('fee estimate failed, sending without fees: '+e.message);return undefined;}}
+async function fund(){try{if(client.fundAccount){const r=await client.fundAccount({address:account.address,amount:10000000000000000000n});log('funded: '+JSON.stringify(r,(k,v)=>typeof v==='bigint'?v.toString():v));}else log('no fundAccount method; methods: '+Object.keys(client).join(','));}catch(e){log('fund failed: '+e.message);}}
+async function fees(){try{const e=await client.estimateTransactionFees({leaderTimeunitsAllocation:300n,validatorTimeunitsAllocation:600n,executionBudgetPerRound:20000000n,totalMessageFees:0n,appealRounds:0n,rotations:[1n]});log('feeValue '+e.feeValue);return {distribution:e.distribution,feeValue:e.feeValue};}catch(e){log('fee estimate failed: '+e.message);return undefined;}}
 async function run(label,fn){logEl.textContent=label+'… (validators may take a minute)';try{const r=await fn();log('OK:');log(r);}catch(e){log('ERROR: '+(e.message||e));}}
-async function write(functionName,args){const f=await fees();const hash=await client.writeContract({address:addr(),functionName,args,value:0n,...(f?{fees:f}:{})});log('tx '+hash);return await client.waitForTransactionReceipt({hash});}
-document.getElementById('deploy').onclick=()=>run('Deploying',async()=>{const code=new Uint8Array(await (await fetch('grant_milestone_verifier.py')).arrayBuffer());const f=await fees();const hash=await client.deployContract({code,args:[],...(f?{fees:f}:{})});log('deploy tx '+hash);const tx=await client.waitForTransactionReceipt({hash});const a=(tx.txDataDecoded&&tx.txDataDecoded.contractAddress)||tx.recipient;if(a){addrEl.value=a;localStorage.setItem('gmv_addr',a);}return {contractAddress:a,tx};});
+async function write(functionName,args){await fund();const f=await fees();const hash=await client.writeContract({address:addr(),functionName,args,value:0n,...(f?{fees:f}:{})});log('tx '+hash);return await client.waitForTransactionReceipt({hash});}
+document.getElementById('deploy').onclick=()=>run('Deploying',async()=>{await fund();const code=new Uint8Array(await (await fetch('grant_milestone_verifier.py')).arrayBuffer());const f=await fees();const hash=await client.deployContract({code,args:[],...(f?{fees:f}:{})});log('deploy tx '+hash);const tx=await client.waitForTransactionReceipt({hash});const a=(tx.txDataDecoded&&tx.txDataDecoded.contractAddress)||tx.recipient;if(a){addrEl.value=a;localStorage.setItem('gmv_addr',a);}return {contractAddress:a,tx};});
 document.getElementById('create').onclick=()=>run('Creating milestone',()=>write('create_milestone',[document.getElementById('title').value,document.getElementById('criteria').value,document.getElementById('evidence').value]));
 document.getElementById('evaluate').onclick=()=>run('Evaluating milestone',()=>write('evaluate_milestone',[document.getElementById('mid').value]));
 document.getElementById('appeal').onclick=()=>run('Appealing',()=>write('appeal_milestone',[document.getElementById('mid').value,document.getElementById('appealUrl').value]));
 document.getElementById('get').onclick=()=>run('Reading milestone',async()=>JSON.parse(await client.readContract({address:addr(),functionName:'get_milestone',args:[document.getElementById('mid').value]})));
 document.getElementById('stats').onclick=()=>run('Reading stats',async()=>JSON.parse(await client.readContract({address:addr(),functionName:'get_stats',args:[]})));
 try{connect();}catch(e){log('ERROR '+e.message);}
-log('SDK loaded. chains: '+Object.keys(chains).join(','));
+log('SDK loaded.');
 </script></body></html>
