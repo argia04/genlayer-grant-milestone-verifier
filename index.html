@@ -32,7 +32,7 @@ document.getElementById('acct').textContent=account.address;
 const addrEl=document.getElementById('addr');
 addrEl.value=localStorage.getItem('gmv_addr')||'';
 const addr=()=>{const a=addrEl.value.trim();if(!a)throw new Error('Deploy or paste a contract address first');localStorage.setItem('gmv_addr',a);return a;};
-async function fees(){const e=await client.estimateTransactionFees({leaderTimeunitsAllocation:200n,validatorTimeunitsAllocation:400n,executionBudgetPerRound:1000000n,totalMessageFees:0n,appealRounds:0n,rotations:[1n]});return {distribution:e.distribution,feeValue:e.feeValue};}
+async function fees(){const e=await client.estimateTransactionFees({leaderTimeunitsAllocation:2000n,validatorTimeunitsAllocation:4000n,executionBudgetPerRound:20000000n,totalMessageFees:0n,appealRounds:0n,rotations:[1n]});log('feeValue '+e.feeValue);return {distribution:e.distribution,feeValue:e.feeValue};}
 async function run(label,fn){logEl.textContent=label+'… (validators may take a minute)';try{const r=await fn();log('OK:');log(r);}catch(e){log('ERROR: '+(e.message||e));}}
 async function write(functionName,args){const hash=await client.writeContract({address:addr(),functionName,args,value:0n,fees:await fees()});log('tx '+hash);return await client.waitForTransactionReceipt({hash});}
 document.getElementById('deploy').onclick=()=>run('Deploying',async()=>{const code=new Uint8Array(await (await fetch('grant_milestone_verifier.py')).arrayBuffer());const hash=await client.deployContract({code,args:[],fees:await fees()});log('deploy tx '+hash);const tx=await client.waitForTransactionReceipt({hash});const a=(tx.txDataDecoded&&tx.txDataDecoded.contractAddress)||tx.recipient;if(a){addrEl.value=a;localStorage.setItem('gmv_addr',a);}return {contractAddress:a,tx};});
