@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GrantMilestoneVerifier — GenLayer</title>
+<style>body{font-family:system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;background:#0b0b10;color:#eee}input,textarea{width:100%;padding:.6rem;margin:.3rem 0 1rem;border-radius:8px;border:1px solid #444;background:#16161f;color:#eee}button{background:#7c5cff;color:#fff;border:0;padding:.7rem 1.2rem;border-radius:8px;cursor:pointer;margin:.2rem .4rem .2rem 0}button:disabled{opacity:.5}pre{background:#16161f;padding:1rem;border-radius:8px;white-space:pre-wrap;word-break:break-word}.card{border:1px solid #333;border-radius:12px;padding:1.2rem;margin:1rem 0}a{color:#b7a6ff}</style></head>
+<body>
+<h1>GrantMilestoneVerifier</h1>
+<p>Adjudicate grant milestones against stated acceptance criteria with live web evidence, LLM judging and GenLayer validator consensus. One appeal with fresh evidence; the re-evaluation is final. Source: <a href="https://github.com/argia04/genlayer-grant-milestone-verifier">github.com/argia04/genlayer-grant-milestone-verifier</a> · Network: GenLayer studionet</p>
+<p>Session account: <code id="acct">loading SDK…</code></p>
+<div class="card"><h2>1. Deploy / connect contract</h2>
+<button id="deploy">Deploy new contract</button>
+<label>Contract address<input id="addr" placeholder="0x…"></label></div>
+<div class="card"><h2>2. Create milestone</h2>
+<label>Title<input id="title" value="Ship an on-chain claim fact-checker"></label>
+<label>Acceptance criteria<textarea id="criteria" rows="3">1) Public repository exists; 2) It contains a GenLayer Intelligent Contract that fetches web evidence; 3) The README documents the contract methods.</textarea></label>
+<label>Evidence URL<input id="evidence" value="https://github.com/argia04/genlayer-claim-checker"></label>
+<button id="create">Create milestone</button></div>
+<div class="card"><h2>3. Evaluate / appeal / inspect</h2>
+<label>Milestone ID<input id="mid" value="1"></label>
+<button id="evaluate">Evaluate</button><button id="get">Get milestone</button><button id="stats">Get stats</button>
+<label>Appeal evidence URL<input id="appealUrl" placeholder="https://…"></label>
+<button id="appeal">Appeal (once)</button></div>
+<pre id="log">Ready.</pre>
+<script type="importmap">{"imports":{"genlayer-js":"https://esm.sh/genlayer-js","genlayer-js/chains":"https://esm.sh/genlayer-js/chains"}}</script>
+<script type="module">
+import { createClient, createAccount } from 'genlayer-js';
+import { studionet } from 'genlayer-js/chains';
+const logEl=document.getElementById('log');
+const log=(m)=>{logEl.textContent+= '\n'+ (typeof m==='string'?m:JSON.stringify(m,null,2));};
+const account=createAccount();
+const client=createClient({chain:studionet,account});
+document.getElementById('acct').textContent=account.address;
+const addrEl=document.getElementById('addr');
+addrEl.value=localStorage.getItem('gmv_addr')||'';
+const addr=()=>{const a=addrEl.value.trim(); if(!a) throw new Error('Deploy or paste a contract address first'); localStorage.setItem('gmv_addr',a); return a;};
+async function run(label,fn){logEl.textContent=label+'… (validators may take a minute)';try{const r=await fn();log('OK:');log(r);}catch(e){log('ERROR: '+(e.message||e));}}
+async function write(functionName,args){const hash=await client.writeContract({address:addr(),functionName,args,value:0n});log('tx '+hash);const tx=await client.waitForTransactionReceipt({hash});return tx;}
+document.getElementById('deploy').onclick=()=>run('Deploying',async()=>{const code=new Uint8Array(await (await fetch('grant_milestone_verifier.py')).arrayBuffer());const hash=await client.deployContract({code,args:[]});log('deploy tx '+hash);const tx=await client.waitForTransactionReceipt({hash});const a=(tx.txDataDecoded&&tx.txDataDecoded.contractAddress)||tx.recipient;if(a){addrEl.value=a;localStorage.setItem('gmv_addr',a);}return {contractAddress:a,tx};});
+document.getElementById('create').onclick=()=>run('Creating milestone',()=>write('create_milestone',[document.getElementById('title').value,document.getElementById('criteria').value,document.getElementById('evidence').value]));
+document.getElementById('evaluate').onclick=()=>run('Evaluating milestone',()=>write('evaluate_milestone',[document.getElementById('mid').value]));
+document.getElementById('appeal').onclick=()=>run('Appealing',()=>write('appeal_milestone',[document.getElementById('mid').value,document.getElementById('appealUrl').value]));
+document.getElementById('get').onclick=()=>run('Reading milestone',async()=>JSON.parse(await client.readContract({address:addr(),functionName:'get_milestone',args:[document.getElementById('mid').value]})));
+document.getElementById('stats').onclick=()=>run('Reading stats',async()=>JSON.parse(await client.readContract({address:addr(),functionName:'get_stats',args:[]})));
+log('SDK loaded.');
+</script></body></html>
